@@ -1,0 +1,14 @@
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+
+while task.wait(30) do
+    local character = player.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+
+    if root and humanoid and humanoid.Health > 0 then
+        local distance = math.random(2, 3)
+        local target = root.Position + root.CFrame.LookVector * distance
+        humanoid:MoveTo(target)
+    end
+end
