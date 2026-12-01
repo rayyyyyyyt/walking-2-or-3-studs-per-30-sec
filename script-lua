@@ -1,4 +1,8 @@
 
+-- AUTO WALK V4.1
+-- Roblox Studio LocalScript
+-- Place inside StarterPlayerScripts
+
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 
@@ -6,18 +10,18 @@ local player = Players.LocalPlayer
 
 local autoWalk = false
 local antiAFK = false
+local blackScreen = false
 local minimized = false
 
-local WALK_INTERVAL = 30
-local AFK_INTERVAL = 600
-
 local gui = Instance.new("ScreenGui")
-gui.Name = "AFKWalkerV3"
+gui.Name = "AFKWalkerV41"
 gui.ResetOnSpawn = false
+gui.DisplayOrder = 999
 gui.Parent = player:WaitForChild("PlayerGui")
 
+-- Main GUI
 local main = Instance.new("Frame")
-main.Size = UDim2.fromOffset(285, 250)
+main.Size = UDim2.fromOffset(285, 275)
 main.Position = UDim2.new(0.5, -142, 0.3, 0)
 main.BackgroundColor3 = Color3.fromRGB(22, 27, 39)
 main.BorderSizePixel = 0
@@ -37,36 +41,55 @@ header.BackgroundColor3 = Color3.fromRGB(35, 48, 72)
 header.BorderSizePixel = 0
 header.Parent = main
 
-Instance.new("UICorner", header).CornerRadius =
-    UDim.new(0, 12)
-
 local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -90, 1, 0)
 title.Position = UDim2.fromOffset(12, 0)
 title.BackgroundTransparency = 1
-title.Text = "AFK WALKER  V3"
+title.Text = "AFK WALKER V4.1"
 title.TextColor3 = Color3.new(1, 1, 1)
 title.Font = Enum.Font.GothamBold
 title.TextSize = 16
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.Parent = header
 
--- Minimize
 local minimize = Instance.new("TextButton")
 minimize.Size = UDim2.fromOffset(30, 28)
 minimize.Position = UDim2.new(1, -68, 0, 7)
 minimize.Text = "-"
-minimize.TextSize = 20
 minimize.Parent = header
 
--- Close
 local close = Instance.new("TextButton")
 close.Size = UDim2.fromOffset(30, 28)
 close.Position = UDim2.new(1, -34, 0, 7)
 close.Text = "X"
 close.Parent = header
 
--- Create toggle function
+-- Black screen
+local blackOverlay = Instance.new("Frame")
+blackOverlay.Size = UDim2.fromScale(1, 1)
+blackOverlay.BackgroundColor3 = Color3.new(0, 0, 0)
+blackOverlay.Visible = false
+blackOverlay.ZIndex = 50
+blackOverlay.Parent = gui
+
+local restore = Instance.new("TextButton")
+restore.Size = UDim2.fromOffset(125, 38)
+restore.Position = UDim2.new(1, -140, 0, 15)
+restore.Text = "SHOW SCREEN"
+restore.BackgroundColor3 = Color3.fromRGB(35, 48, 72)
+restore.TextColor3 = Color3.new(1, 1, 1)
+restore.ZIndex = 51
+restore.Parent = blackOverlay
+
+Instance.new("UICorner", restore).CornerRadius =
+    UDim.new(0, 8)
+
+restore.MouseButton1Click:Connect(function()
+    blackScreen = false
+    blackOverlay.Visible = false
+end)
+
+-- Toggle creator
 local function createToggle(name, y, callback)
     local button = Instance.new("TextButton")
     button.Size = UDim2.new(1, -24, 0, 43)
@@ -111,15 +134,21 @@ local afkButton = createToggle(
     end
 )
 
-local info = Instance.new("TextLabel")
-info.Size = UDim2.new(1, -20, 0, 35)
-info.Position = UDim2.fromOffset(10, 180)
-info.BackgroundTransparency = 1
-info.Text = "2-3 studs | 30 seconds"
-info.TextColor3 = Color3.fromRGB(170, 185, 205)
-info.TextSize = 12
-info.Font = Enum.Font.Gotham
-info.Parent = main
+local blackButton = createToggle(
+    "BLACK SCREEN", 175,
+    function(value)
+        blackScreen = value
+        blackOverlay.Visible = value
+    end
+)
+
+local ragdollButton = createToggle(
+    "ANTI-RAGDOLL", 230,
+    function(value)
+        -- Ragdoll protection is enabled by default
+        -- in the movement function below.
+    end
+)
 
 -- Minimize
 minimize.MouseButton1Click:Connect(function()
@@ -127,11 +156,12 @@ minimize.MouseButton1Click:Connect(function()
 
     walkButton.Visible = not minimized
     afkButton.Visible = not minimized
-    info.Visible = not minimized
+    blackButton.Visible = not minimized
+    ragdollButton.Visible = not minimized
 
     main.Size = minimized
         and UDim2.fromOffset(285, 43)
-        or UDim2.fromOffset(285, 250)
+        or UDim2.fromOffset(285, 275)
 
     minimize.Text = minimized and "+" or "-"
 end)
@@ -140,10 +170,11 @@ end)
 close.MouseButton1Click:Connect(function()
     autoWalk = false
     antiAFK = false
+    blackScreen = false
     gui:Destroy()
 end)
 
--- Draggable header
+-- Dragging
 local dragging = false
 local dragStart
 local startPosition
@@ -180,7 +211,29 @@ UIS.InputEnded:Connect(function(input)
     end
 end)
 
--- Character movement helper
+-- Ragdoll detection
+local function isRagdolled(character, humanoid)
+    if not character or not humanoid then
+        return true
+    end
+
+    if character:GetAttribute("Ragdolled") == true
+    or character:GetAttribute("IsRagdoll") == true then
+        return true
+    end
+
+    if humanoid.PlatformStand then
+        return true
+    end
+
+    local state = humanoid:GetState()
+
+    return state == Enum.HumanoidStateType.Physics
+        or state == Enum.HumanoidStateType.Ragdoll
+        or state == Enum.HumanoidStateType.FallingDown
+end
+
+-- Movement helper
 local function moveCharacter(distance)
     local character = player.Character
     local humanoid = character and
@@ -188,28 +241,57 @@ local function moveCharacter(distance)
     local root = character and
         character:FindFirstChild("HumanoidRootPart")
 
-    if humanoid and root and humanoid.Health > 0 then
-        humanoid:MoveTo(
-            root.Position + root.CFrame.LookVector * distance
-        )
+    if not character or not humanoid or not root then
+        return
     end
+
+    if humanoid.Health <= 0 then
+        return
+    end
+
+    -- Wait until ragdoll ends
+    while gui.Parent and autoWalk
+    and isRagdolled(character, humanoid) do
+        task.wait(0.25)
+    end
+
+    if not gui.Parent or not autoWalk then
+        return
+    end
+
+    -- Wait 5 seconds after recovery
+    task.wait(5)
+
+    if not gui.Parent or not autoWalk then
+        return
+    end
+
+    if player.Character ~= character
+    or humanoid.Health <= 0
+    or isRagdolled(character, humanoid) then
+        return
+    end
+
+    humanoid:MoveTo(
+        root.Position + root.CFrame.LookVector * distance
+    )
 end
 
 -- Auto Walk loop
 task.spawn(function()
     while gui.Parent do
-        task.wait(WALK_INTERVAL)
+        task.wait(math.random(15, 20))
 
         if autoWalk then
-            moveCharacter(math.random(2, 3))
+            moveCharacter(5)
         end
     end
 end)
 
--- Independent Anti-AFK activity reminder
+-- Anti-AFK reminder
 task.spawn(function()
     while gui.Parent do
-        task.wait(AFK_INTERVAL)
+        task.wait(600)
 
         if antiAFK then
             print("AFK Walker: Activity reminder")
