@@ -1,14 +1,60 @@
+
 local Players = game:GetService("Players")
 local player = Players.LocalPlayer
 
-while task.wait(30) do
-    local character = player.Character
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+local enabled = false
 
-    if root and humanoid and humanoid.Health > 0 then
-        local distance = math.random(2, 3)
-        local target = root.Position + root.CFrame.LookVector * distance
-        humanoid:MoveTo(target)
+local gui = Instance.new("ScreenGui")
+gui.Name = "AFKWalker"
+gui.ResetOnSpawn = false
+
+local button = Instance.new("TextButton")
+button.Size = UDim2.new(0, 170, 0, 50)
+button.Position = UDim2.new(0.5, -85, 0.5, -25)
+button.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+button.TextColor3 = Color3.new(1, 1, 1)
+button.TextSize = 18
+button.Text = "AFK: OFF"
+button.Parent = gui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = button
+
+gui.Parent = player:WaitForChild("PlayerGui")
+
+button.MouseButton1Click:Connect(function()
+    enabled = not enabled
+
+    if enabled then
+        button.Text = "AFK: ON"
+        button.BackgroundColor3 =
+            Color3.fromRGB(40, 160, 80)
+    else
+        button.Text = "AFK: OFF"
+        button.BackgroundColor3 =
+            Color3.fromRGB(180, 50, 50)
     end
-end
+end)
+
+task.spawn(function()
+    while true do
+        task.wait(30)
+
+        if enabled then
+            local character = player.Character
+            local humanoid = character and
+                character:FindFirstChildOfClass("Humanoid")
+            local root = character and
+                character:FindFirstChild("HumanoidRootPart")
+
+            if humanoid and root and humanoid.Health > 0 then
+                local distance = math.random(2, 3)
+                local target = root.Position +
+                    root.CFrame.LookVector * distance
+
+                humanoid:MoveTo(target)
+            end
+        end
+    end
+end)
