@@ -99,7 +99,7 @@ local gui = new("ScreenGui", {
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 }, player.PlayerGui)
 
-local FULL_H, MINI_H = 416, 44
+local FULL_H, MINI_H = 462, 44
 
 local main = new("Frame", {
 	Size = UDim2.fromOffset(270, FULL_H),
@@ -280,13 +280,69 @@ local function makeToggle(y, title, onChange)
 	end)
 end
 
+-- Auto Rejoin: if you get kicked/disconnected, teleport back into the game
+local TeleportService = game:GetService("TeleportService")
+local GuiService = game:GetService("GuiService")
+local SCRIPT_URL = "https://raw.githubusercontent.com/rayyyyyyyt/walking-2-or-3-studs-per-30-sec/refs/heads/main/script-lua"
+
+local rejoinOn = false
+local rejoining = false
+local rejoinConns = {}
+
+local function rejoin()
+	if not rejoinOn or rejoining then return end
+	rejoining = true
+
+	-- Re-run this script automatically after the teleport (executor feature)
+	local q = queue_on_teleport or (syn and syn.queue_on_teleport)
+	if q then
+		pcall(q, 'loadstring(game:HttpGet("' .. SCRIPT_URL .. '"))()')
+	end
+
+	task.wait(2)
+	local attempt = 0
+	while rejoinOn do
+		attempt += 1
+		pcall(function()
+			if attempt == 1 and #Players:GetPlayers() > 1 then
+				TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player) -- same server
+			else
+				TeleportService:Teleport(game.PlaceId, player) -- any server
+			end
+		end)
+		task.wait(8) -- if we're still here, try again
+	end
+	rejoining = false
+end
+
+local function setRejoin(on)
+	rejoinOn = on
+	for _, c in ipairs(rejoinConns) do c:Disconnect() end
+	table.clear(rejoinConns)
+	if not on then return end
+
+	-- Fires when Roblox shows a kick / disconnect message
+	table.insert(rejoinConns, GuiService.ErrorMessageChanged:Connect(function(msg)
+		if msg and msg ~= "" then task.spawn(rejoin) end
+	end))
+
+	-- Backup: watch for the error popup itself (needs CoreGui access)
+	pcall(function()
+		local overlay = game:GetService("CoreGui").RobloxPromptGui.promptOverlay
+		table.insert(rejoinConns, overlay.ChildAdded:Connect(function(child)
+			if child.Name == "ErrorPrompt" then task.spawn(rejoin) end
+		end))
+	end)
+end
+
 makeToggle(112, "Anti-AFK", setAfk)
 makeToggle(158, "Black Screen", setBlack)
+makeToggle(204, "Auto Rejoin", setRejoin)
 
 -- Info cards
 local function infoCard(x, title)
 	local card = new("Frame", {
-		Position = UDim2.new(x, x == 0 and 16 or 4, 0, 204),
+		Position = UDim2.new(x, x == 0 and 16 or 4, 0, 250),
 		Size = UDim2.new(0.5, -20, 0, 50),
 		BackgroundColor3 = COLORS.card,
 	}, content)
@@ -302,7 +358,7 @@ local stepsLabel = infoCard(0.5, "STEPS TAKEN")
 
 -- Settings
 label(content, "SETTINGS", 11, COLORS.sub, Enum.Font.GothamBold,
-	UDim2.fromOffset(18, 266), UDim2.new(1, -36, 0, 14))
+	UDim2.fromOffset(18, 312), UDim2.new(1, -36, 0, 14))
 
 local function settingRow(y, title, minKey, maxKey, lo, hi)
 	label(content, title, 13, COLORS.text, Enum.Font.GothamMedium,
@@ -334,8 +390,8 @@ local function settingRow(y, title, minKey, maxKey, lo, hi)
 	box(-72, maxKey)
 end
 
-settingRow(286, "Distance (studs)", "minStuds", "maxStuds", 0.5, 50)
-settingRow(328, "Delay (sec)", "minWait", "maxWait", 1, 300)
+settingRow(332, "Distance (studs)", "minStuds", "maxStuds", 0.5, 50)
+settingRow(374, "Delay (sec)", "minWait", "maxWait", 1, 300)
 
 ---------------------------------------------------------------------
 -- UI behavior
@@ -377,6 +433,7 @@ closeBtn.MouseButton1Click:Connect(function()
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if hum and root then hum:MoveTo(root.Position) end
+	setRejoin(false)
 	setAfk(false)
 	setBlack(false) -- removes the overlay and re-enables 3D rendering
 	gui:Destroy() -- the walk loop exits when the gui is gone
